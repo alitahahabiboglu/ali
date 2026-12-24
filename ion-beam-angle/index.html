@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Ion beam incidence angle</title>
+<meta name="description" content="Interactive 3D view of a vacuum load lock with an argon ion gun aimed at a sample. Rotate the sample about the x axis and read the ion beam incidence angle, measured from the sample normal.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+/* Aluminium ground, black index, argon violet only for ions, gold only for the sample. */
+:root{color-scheme:light dark;--bg:light-dark(#dfe0e2,#141517);--panel:light-dark(#fff,#1f2124);--ink:light-dark(#0d0e10,#f3f4f5);--dim:light-dark(#4b4f55,#adb2b9);--line:light-dark(#8d9197,#666b72);--ion:light-dark(#5a2be2,#a992ff);--gut:max(4vw,16px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:grid;grid-template-rows:auto minmax(300px,1fr) auto;background:var(--bg);color:var(--ink);font:16px/1.45 Geist,system-ui,sans-serif;overflow-x:clip}
+p,h1,dl,dd{margin:0}
+:focus-visible{outline:3px solid var(--ion);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 40px;padding:18px var(--gut) 10px}
+h1{font-size:clamp(22px,3.4vw,32px);font-weight:500;line-height:1.05;letter-spacing:-.01em}
+#ang{display:block;margin-left:-.04em;font-size:clamp(68px,12vw,116px);font-weight:500;line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+header p{color:var(--dim)}
+dl{display:flex;flex-wrap:wrap;gap:8px 28px}
+dt{font-size:14px;color:var(--dim)}
+dd{font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
+@media(max-width:520px){dl{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:12px}dl div{display:flex;flex-direction:column;justify-content:space-between}dt{font-size:13px;line-height:1.25}}
+</style>
+<header>
+  <div>
+    <h1>Ion beam incidence angle</h1>
+    <output id="ang" for="rot">40.0°</output>
+    <p id="sub">between the ion beam and the sample normal</p>
+  </div>
+  <dl>
+    <div><dt>From the sample surface</dt><dd id="surf">50.0°</dd></div>
+    <div><dt>Smallest reachable</dt><dd>27.0°</dd></div>
+    <div><dt>Gun tip to sample</dt><dd>77.8 mm</dd></div>
+  </dl>
+</header>
+
+<style>
+#scene{position:relative;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+#cv:active{cursor:grabbing}
+#lab span{position:absolute;left:0;top:0;font-size:15px;font-weight:500;line-height:1.2;white-space:nowrap;pointer-events:none;text-shadow:0 0 4px var(--bg),0 0 4px var(--bg),0 0 4px var(--bg)}
+#lab .v{font-size:19px;font-weight:600}
+#lab .i{color:var(--ion)}
+#tri{position:absolute;left:calc(var(--gut) - 6px);bottom:8px;width:92px;height:92px;pointer-events:none;overflow:visible}
+#tri line{stroke:var(--ink);stroke-width:2}
+#tri text{fill:var(--ink);font-size:15px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+#msg{position:absolute;inset:auto 0 45%;text-align:center;padding-inline:24px;color:var(--dim)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+#views{position:absolute;right:var(--gut);bottom:10px;flex-wrap:nowrap;gap:6px}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:500 15px/1 Geist,system-ui,sans-serif;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+@media(max-width:520px){#views{left:var(--gut);gap:4px}#views button{flex:1 1 auto;padding:0 4px;font-size:14px;white-space:nowrap}#tri{bottom:58px}}
+</style>
+<div id="scene">
+  <canvas id="cv" role="img" aria-label="3D model of the load lock. Drag to orbit, scroll or pinch to zoom."></canvas>
+  <div id="lab" aria-hidden="true"><span class="v" id="lv"></span><span id="ln">Sample normal</span><span class="i" id="lb">Ion beam</span></div>
+  <svg id="tri" viewBox="-46 -46 92 92" aria-hidden="true"></svg>
+  <p id="msg">Loading the model…</p>
+  <div id="views" class="btns" role="group" aria-label="View">
+    <button data-v="close">Close-up</button><button data-v="axis">Along x</button><button data-v="gun">From the gun</button><button data-v="all">Overview</button>
+  </div>
+</div>
+
+<style>
+#ctl{background:var(--panel);padding:16px var(--gut) 18px}
+#ctl .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px}
+label{font-size:18px;font-weight:500}
+.num{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-size:18px}
+#rotn{width:92px;height:44px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;font:500 18px Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+#sc{position:relative;height:82px;margin-top:8px}
+#ticks{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#ticks text{fill:var(--dim);font-size:14px}
+#ticks .on{fill:var(--ion)}#ticks .off{fill:var(--line);opacity:.45}
+#ticks text.on{font-weight:600}
+#ticks path{stroke:var(--ink);fill:none}
+#rot{position:absolute;left:0;top:12px;width:100%;height:44px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:ew-resize}
+#rot::-webkit-slider-runnable-track{height:44px;background:none}
+#rot::-moz-range-track{height:44px;background:none}
+#rot::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:32px;margin-top:6px;border:2px solid var(--panel);border-radius:6px;background:linear-gradient(90deg,transparent 7px,var(--panel) 7px 9px,transparent 9px) var(--ink)}
+#rot::-moz-range-thumb{width:16px;height:28px;border:2px solid var(--panel);border-radius:6px;background:linear-gradient(90deg,transparent 7px,var(--panel) 7px 9px,transparent 9px) var(--ink)}
+#ctl small{display:block;margin-top:12px;max-width:92ch;font-size:14px;color:var(--dim)}
+</style>
+<section id="ctl">
+  <div class="top">
+    <div><label for="rot">Sample rotation about x</label><span class="num"><input id="rotn" type="number" min="-180" max="180" step="0.1" value="0" aria-label="Sample rotation in degrees">°</span></div>
+    <div class="btns"><button id="flat">Flat, 0°</button><button id="near">Closest to normal, −30.7°</button></div>
+  </div>
+  <div id="sc"><svg id="ticks" aria-hidden="true"></svg><input id="rot" type="range" min="-180" max="180" step="0.5" value="0"></div>
+  <small>Fixed here: the ion gun sits in the 2nd quadrant, midway between −x and +y, 50° above the xy plane, with its tip on the wall of a 100 mm load lock. Positive rotation follows the right-hand rule about +x. Other dimensions are nominal.</small>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),RAD=Math.PI/180;
+// Fixed geometry: gun azimuth and elevation, load lock inner diameter (mm)
+const AZ=135*RAD,EL=50*RAD,ID=100,PLATE=1.5;
+const g=[Math.cos(EL)*Math.cos(AZ),Math.cos(EL)*Math.sin(AZ),Math.sin(EL)],L=ID/2/Math.cos(EL);
+const best=-Math.atan2(g[1],g[2])/RAD;
+const S={rot:0};
+let draw=()=>{};
+const fmt=v=>(Math.abs(v)<.05?0:v).toFixed(1).replace('-','−');
+// Sample normal after rotating (0,0,1) about x
+const normal=()=>[0,-Math.sin(S.rot*RAD),Math.cos(S.rot*RAD)];
+const angle=()=>{const n=normal();return Math.acos(Math.max(-1,Math.min(1,n[1]*g[1]+n[2]*g[2])))/RAD};
+
+function show(){
+  const a=angle(),front=a<=90;
+  $('ang').textContent=fmt(a)+'°';
+  $('sub').textContent=front?'between the ion beam and the sample normal':'from the sample normal, so the gun is behind the sample';
+  $('surf').textContent=front?fmt(90-a)+'°':'Behind it';
+  $('rot').value=S.rot;
+  $('rot').setAttribute('aria-valuetext',`${fmt(S.rot)} degrees, incidence angle ${fmt(a)} degrees`);
+  draw();
+}
+function set(v,typing){S.rot=Math.max(-180,Math.min(180,v));if(!typing)$('rotn').value=+S.rot.toFixed(1);show()}
+$('rot').addEventListener('input',e=>set(+e.target.value));
+$('rotn').addEventListener('input',e=>{const v=e.target.valueAsNumber;if(v>=-180&&v<=180)set(v,true)});
+$('rotn').addEventListener('change',e=>set(e.target.valueAsNumber||0));
+$('flat').addEventListener('click',()=>set(0));
+$('near').addEventListener('click',()=>set(best));
+
+function ticks(){
+  const W=$('sc').clientWidth,X=v=>10+(v+180)/360*(W-20),a=X(best-90),b=X(best+90),big=W<520?90:45,fine=W<520?15:5;
+  let d='',t='';
+  for(let v=-180;v<=180;v+=fine)d+=`M${X(v)} 50v${v%big?(v%15?5:9):13}`;
+  for(let v=-180;v<=180;v+=big)t+=`<text x="${v==-180?0:v==180?W:X(v)}" y="80" text-anchor="${v==-180?'start':v==180?'end':'middle'}">${String(v).replace('-','−')}°</text>`;
+  $('ticks').innerHTML=`<rect class="off" x="0" y="27" width="${W}" height="14" rx="3"/><rect class="on" x="${a}" y="27" width="${b-a}" height="14"/><path d="${d}"/>${t}<text class="on" x="${(a+b)/2}" y="12" text-anchor="middle">Faces the gun</text><text x="${(b+W)/2}" y="12" text-anchor="middle">Faces away</text>`;
+}
+const tickRO=new ResizeObserver(ticks);tickRO.observe($('sc'));
+
+function model(M){
+  const T=THREE,box=$('scene'),r=new T.WebGLRenderer({canvas:$('cv'),antialias:true,alpha:true}),s=new T.Scene(),cam=new T.PerspectiveCamera(28,1,2,5000);
+  r.setPixelRatio(Math.min(2,devicePixelRatio));r.localClippingEnabled=true;cam.up.set(0,0,1);
+  const sun=new T.DirectionalLight(0xffffff,.6);sun.position.set(300,-150,600);
+  const fill=new T.DirectionalLight(0xffffff,.25);fill.position.set(200,400,100);
+  s.add(new T.HemisphereLight(0xffffff,0x6d7177,.62),sun,fill);
+  const V=a=>new T.Vector3(...a),gv=V(g),bytes=(b,C)=>new C(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer);
+  const edge=new T.LineBasicMaterial({transparent:true,opacity:.6}),faint=new T.LineBasicMaterial({transparent:true,opacity:.3});
+  const ink=new T.MeshBasicMaterial(),clip=new T.Plane(),ion=new T.MeshBasicMaterial({transparent:true,opacity:.62,clippingPlanes:[clip]});
+  const turn=new T.Group();s.add(turn);
+  for(const b of M){
+    const G=new T.BufferGeometry(),wall=b.id=='body';
+    G.setAttribute('position',new T.BufferAttribute(Float32Array.from(bytes(b.p,Int16Array),v=>v*b.s),3));
+    G.setAttribute('normal',new T.BufferAttribute(Float32Array.from(bytes(b.n,Int8Array),v=>v/127),3));
+    G.setIndex(new T.BufferAttribute(bytes(b.i,Uint16Array),1));
+    const m=new T.Mesh(G,new T.MeshPhongMaterial({color:b.c,specular:0x2a2a2a,shininess:30,transparent:wall,opacity:wall?.17:1,depthWrite:!wall,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+    m.renderOrder=wall?3:0;
+    (b.moves?turn:s).add(m,new T.LineSegments(new T.EdgesGeometry(G,32),wall?faint:edge));
+  }
+  // Beam from the gun tip, cut off where it meets the sample
+  const beam=new T.Mesh(new T.CylinderGeometry(2.6,2.6,L+12,32),ion);
+  beam.quaternion.setFromUnitVectors(V([0,1,0]),gv);beam.position.copy(gv).multiplyScalar((L-12)/2);beam.renderOrder=2;s.add(beam);
+  // Sample normal
+  const shaft=new T.Mesh(new T.CylinderGeometry(.8,.8,42,16),ink),head=new T.Mesh(new T.ConeGeometry(2.6,9,24),ink);
+  for(const [m,z] of [[shaft,21],[head,46]]){m.rotation.x=Math.PI/2;m.position.z=z;turn.add(m)}
+  // Arc between the two
+  const arc=new T.Mesh(new T.BufferGeometry(),ink),fan=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({transparent:true,opacity:.13,side:T.DoubleSide,depthWrite:false}));
+  fan.renderOrder=1;s.add(arc,fan);
+
+  const ctl=new T.OrbitControls(cam,$('cv'));ctl.minDistance=30;ctl.maxDistance=2400;
+  const spot=v=>{const p=v.clone().project(cam);return[(p.x+1)/2*box.clientWidth,(1-p.y)/2*box.clientHeight]};
+  const put=(el,[x,y],ax)=>el.style.transform=`translate(${x}px,${y}px) translate(${ax}%,-50%)`;
+
+  draw=()=>{
+    const n=V(normal()),a=angle()*RAD,on=(k,R)=>n.clone().multiplyScalar(Math.sin((1-k)*a)/Math.sin(a)*R).addScaledVector(gv,Math.sin(k*a)/Math.sin(a)*R);
+    turn.rotation.x=S.rot*RAD;
+    if(a<=Math.PI/2)clip.set(n,0);else clip.set(n.clone().negate(),-PLATE);
+    const pts=Array.from({length:41},(_,k)=>on(k/40,30));
+    arc.geometry.dispose();arc.geometry=new T.TubeGeometry(new T.CatmullRomCurve3(pts),40,.5,8);
+    fan.geometry.dispose();fan.geometry=new T.BufferGeometry().setFromPoints(pts.slice(1).flatMap((p,k)=>[new T.Vector3(),pts[k],p]));
+    // Looking down the beam, clear the view of the sample
+    const along=cam.position.clone().sub(ctl.target).normalize().dot(gv)>.985;
+    for(const m of [shaft,head,arc,fan])m.visible=!along;
+    for(const i of ['lv','ln','lb'])$(i).style.visibility=along?'hidden':'';
+    r.render(s,cam);
+    $('lv').textContent=$('ang').textContent;put($('lv'),spot(on(.5,40)),-50);
+    const pn=spot(n.clone().multiplyScalar(54)),pb=spot(gv.clone().multiplyScalar(60)),left=pn[0]<pb[0];
+    put($('ln'),pn,left?-100:0);put($('lb'),[pb[0]+(left?14:-14),pb[1]],left?0:-100);
+    // The arc's own label steps aside when it would touch another; the large figure repeats it
+    const A=$('lv').getBoundingClientRect(),hit=['ln','lb'].some(i=>{const B=$(i).getBoundingClientRect();return Math.min(A.right,B.right)>Math.max(A.left,B.left)&&Math.min(A.bottom,B.bottom)>Math.max(A.top,B.top)});
+    if(hit)$('lv').style.visibility='hidden';
+    const q=cam.quaternion.clone().invert();
+    $('tri').innerHTML=[['x',1,0,0],['y',0,1,0],['z',0,0,1]].map(([k,...e])=>{const v=V(e).applyQuaternion(q);return`<line x2="${v.x*28}" y2="${-v.y*28}"/><text x="${v.x*39}" y="${-v.y*39}">${k}</text>`}).join('');
+  };
+  const views={close:[[1,.62,.42],[-10,12,22],330],axis:[[1,0,0],[0,12,27],390],gun:[g,[0,0,0],70],all:[[1,.62,.42],[-62,8,40],740]};
+  function view(k){
+    const [d,t,m]=views[k];ctl.target.set(...t);
+    cam.position.set(...d).normalize().multiplyScalar(k=='gun'?m:m*Math.max(1,1.1/cam.aspect)).add(ctl.target);
+    for(const b of $('views').children)b.setAttribute('aria-pressed',b.dataset.v==k);
+    ctl.update();draw();
+  }
+  $('views').addEventListener('click',e=>e.target.dataset.v&&view(e.target.dataset.v));
+  ctl.addEventListener('start',()=>{for(const b of $('views').children)b.setAttribute('aria-pressed',false)});
+  ctl.addEventListener('change',()=>draw());
+
+  function paint(){const c=getComputedStyle(document.body),k=getComputedStyle($('lb')).color;edge.color.set(c.color);faint.color.set(c.color);ink.color.set(c.color);fan.material.color.set(c.color);ion.color.set(k);draw()}
+  const themeMO=new MutationObserver(paint);themeMO.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme:dark)').addEventListener('change',paint);
+  let first=true;
+  const sizeRO=new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;r.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(first){first=false;view('close');paint()}else draw()});
+  sizeRO.observe(box);
+  $('msg').hidden=true;
+}
+
+function start(d){
+  set(Number.isFinite(d?.rot)?d.rot:0);
+  fetch('model.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(model).catch(()=>{$('msg').hidden=false;$('msg').textContent='The 3D view could not load here. The slider and the angle still work.'});
+}
+start({});
+}
+</script>
+</body></html>
